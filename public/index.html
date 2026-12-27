@@ -1,0 +1,75 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>PROOFIX 360</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css"><script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<style>
+:root{--p:#5438c4;--bg:#f7f6fd;--l:#e4e0f5;--t:#1d1836;--m:#655f82}
+*{box-sizing:border-box}body{margin:0;font:15px/1.5 system-ui,sans-serif;background:var(--bg);color:var(--t)}
+header{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:12px 20px;background:#fff;border-bottom:1px solid var(--l)}header b{color:var(--p);font-size:19px}
+main{max-width:1100px;margin:auto;padding:20px}section{background:#fff;border:1px solid var(--l);border-radius:10px;padding:16px;margin-bottom:16px;overflow-x:auto}
+input,select,textarea,button{font:inherit;padding:8px 10px;border:1px solid var(--l);border-radius:7px;background:#fff;color:inherit;max-width:100%}
+button{background:var(--p);color:#fff;cursor:pointer;border:0}.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.kpi{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-bottom:16px}.kpi section{margin:0}.kpi strong{display:block;font-size:28px}
+small{color:var(--m)}img.ph{width:130px;height:90px;object-fit:cover;border-radius:6px;background:var(--l)}article{border-top:1px solid var(--l);padding:12px 0}#map{height:320px}
+.bar{height:7px;background:var(--p);border-radius:4px}#msg{position:fixed;bottom:16px;right:16px;background:var(--t);color:#fff;padding:10px 16px;border-radius:8px;z-index:2000}#msg:empty{display:none}
+
+:root{--p:#3b2a98;--navy:#181240;--gold:#c8952c;--bg:#f4f3fa}
+header{background:var(--navy);color:#fff;border-bottom:4px solid var(--gold);padding:14px 24px;position:sticky;top:0;z-index:1500}header b{color:#fff;font:700 22px Georgia,serif}header b small{display:block;color:#cfc9ee;font:12px system-ui}
+.shell{display:flex;align-items:flex-start}nav{width:200px;flex:none;position:sticky;top:90px;padding:20px 12px}nav:empty{display:none}nav a{display:block;padding:9px 12px;border-radius:6px;color:var(--navy);text-decoration:none}nav a:hover,nav a:focus{background:#e5e1f8}
+main{flex:1;min-width:0}h2{font:700 28px Georgia,serif;border-left:5px solid var(--gold);padding-left:12px}section,article{scroll-margin-top:90px}
+.kpi section{border-top:3px solid var(--p)}article{border:1px solid var(--l);border-left:5px solid var(--p);border-radius:8px;padding:14px;margin-bottom:12px}article.late{border-left-color:#c4213c}
+.steps{display:flex;gap:4px;margin:8px 0}.steps span{flex:1;border-top:5px solid var(--l);font-size:11px;color:var(--m)}.steps .on{border-color:#16855b;color:var(--t)}
+.cmp{width:320px}.cmp div{position:relative;height:200px}.cmp img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:8px}.cmp input{width:100%;padding:0}
+.days{display:flex;gap:8px;align-items:flex-end;height:110px}.days div{flex:1;text-align:center}.days i{display:block;background:var(--p);border-radius:4px 4px 0 0}
+@media(max-width:760px){.shell{display:block}nav{position:static;width:auto;display:flex;flex-wrap:wrap;padding:8px}}
+</style></head><body><header><b>PROOFIX 360<small>Smart Governance Platform (demonstration)</small></b><span id="who"></span></header><div class="shell"><nav id="side"></nav><main id="app">Loading…</main></div><div id="msg" role="status"></div>
+<script>
+const $=s=>document.querySelector(s),esc=v=>String(v??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const code=i=>'PFX-'+String(i).padStart(4,'0'),when=t=>new Date(t).toLocaleString();
+let D,F={status:'',cat:'',ward:'',text:''},map;
+const toast=t=>{$('#msg').textContent=t;setTimeout(()=>$('#msg').textContent='',3500)};
+async function api(url,body){const r=await fetch(url,body&&{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)});const j=await r.json();if(!r.ok){if(r.status===401&&url==='/api/data')login();throw Error(j.error)}return j}
+const load=async()=>{D=await api('/api/data');render()};
+const file=f=>new Promise(ok=>{if(!f)return ok();const r=new FileReader();r.onload=()=>ok(r.result);r.readAsDataURL(f)});
+function login(){D=null;$('#side').innerHTML='';$('#who').textContent='';$('#app').innerHTML=`<section style="max-width:380px;margin:40px auto"><h2>Sign in</h2><form id="lf" class="row" style="flex-direction:column;align-items:stretch"><input name="email" type="email" placeholder="Email" required><input name="password" type="password" placeholder="Password" required><input name="name" placeholder="Name (new accounts only)"><button value="login">Sign in</button><button value="register">Create citizen account</button></form></section>`;
+$('#lf').onsubmit=async e=>{e.preventDefault();try{await api('/api/'+e.submitter.value,Object.fromEntries(new FormData(e.target)));await load()}catch(x){toast(x.message)}}}
+const list=()=>D.complaints.filter(c=>['status','cat','ward'].every(k=>!F[k]||c[k]===F[k])&&(code(c.id)+c.title+c.dept).toLowerCase().includes(F.text.toLowerCase()));
+function buttons(c){const r=D.user.role,s=c.status,b=(a,t)=>`<button onclick="act(${c.id},'${a}')">${t}</button>`;
+if(r==='officer')return['ASSIGNED','REOPENED'].includes(s)?b('accept','Accept'):s==='ACKNOWLEDGED'?b('start','Start work'):s==='IN_PROGRESS'?`<input type="file" id="f${c.id}" accept="image/png,image/jpeg">`+b('resolve','Submit AFTER photo'):'';
+if((r==='reviewer'||r==='admin')&&s==='PENDING_VERIFICATION')return b('approve','Approve')+b('reject','Reject');
+if(r==='citizen')return(s==='VERIFIED'?b('close','Give feedback and close'):'')+(['VERIFIED','CLOSED'].includes(s)?b('reopen','Reopen'):'');return''}
+async function act(id,action){let note='',photo;
+if(action==='reject'||action==='reopen'){note=prompt('Reason');if(!note)return}
+if(action==='close'){note=prompt('Rate the repair from 1 to 5','5');if(!note)return}
+if(action==='approve'&&!confirm('Approve this resolution?'))return;
+try{if(action==='resolve'){photo=await file($('#f'+id).files[0]);if(!photo)return toast('Choose a photo first');toast('Uploading and checking…')}await api('/api/complaints/'+id,{action,note,photo});await load();toast('Saved')}catch(x){toast(x.message)}}
+const STEPS=[['ASSIGNED','Assigned'],['ACKNOWLEDGED','Accepted'],['IN_PROGRESS','Work started'],['PENDING_VERIFICATION','Under review'],['VERIFIED','Verified'],['CLOSED','Closed']];
+const steps=c=>{const i=STEPS.findIndex(x=>x[0]===c.status);return`<div class="steps">${STEPS.map((x,j)=>`<span class="${j<=i?'on':''}">${x[1]}</span>`).join('')}</div>${i<0?'<small>Reopened by citizen</small>':''}`};
+function proof(c){const img=(k,st='')=>`<img src="/api/photo/${c.id}/${k}?v=${c[k]}" alt="${k} photo" style="${st}">`;
+if(!c.after)return`<figure style="margin:0">${img('before').replace('<img','<img class="ph"')}<br><small>Before</small></figure>`;
+return`<div class="cmp"><div>${img('before')}${img('after','clip-path:inset(0 0 0 50%)')}</div><input type="range" value="50" aria-label="Compare before and after" oninput="this.previousElementSibling.lastElementChild.style.clipPath='inset(0 0 0 '+this.value+'%)'"><small>Slide to compare: before on the left, after on the right</small></div>`}
+function left(c){if(['PENDING_VERIFICATION','VERIFIED','CLOSED'].includes(c.status))return'Work submitted';const m=Math.round((c.due-Date.now())/6e4),a=Math.abs(m);return`${Math.floor(a/60)}h ${a%60}m ${m<0?'overdue':'left'}`}
+setInterval(()=>D&&document.querySelectorAll('[data-due]').forEach(e=>{const c=D.complaints.find(x=>x.id==e.dataset.due);if(c)e.textContent=left(c)}),30000);
+function insights(a){const days=[...Array(7)].map((_,i)=>{const d=new Date();d.setDate(d.getDate()-6+i);return[d.toLocaleDateString('en',{weekday:'short'}),a.filter(c=>new Date(c.created).toDateString()===d.toDateString()).length]}),max=Math.max(1,...days.map(d=>d[1]));
+const score=[...new Set(a.map(c=>c.dept))].map(d=>{const x=a.filter(c=>c.dept===d),r=f=>x.filter(f).length/x.length;return[d,Math.round(50*r(c=>['VERIFIED','CLOSED'].includes(c.status))+50*(1-r(c=>c.escalated))),x.length]}).sort((p,q)=>q[1]-p[1]);
+return`<section id="trend"><h3>Complaints in the last 7 days</h3><div class="days">${days.map(([d,n])=>`<div><small>${n}</small><i style="height:${n/max*60}px"></i><small>${d}</small></div>`).join('')}</div></section>${D.user.role==='citizen'?'':`<section id="score"><h3>Department accountability score</h3><small>Score out of 100 = 50 × share verified + 50 × share with no SLA breach</small>${score.map(([d,v,n])=>`<p style="margin:8px 0 2px">${esc(d)}: <b>${v}</b> <small>(${n} complaints)</small></p><div class="bar" style="width:${v}%"></div>`).join('')}</section>`}`}
+function cards(){return list().map(c=>`<article class="${c.escalated?'late':''}"><b>${code(c.id)} · ${esc(c.title)}</b> <small>${c.status.replaceAll('_',' ')}${c.escalated?' · SLA BREACHED':''}</small><br><small>${esc(c.cat)} · ${esc(c.dept)} · ${esc(c.ward)} · ${c.priority} · <b data-due="${c.id}">${left(c)}</b></small>${steps(c)}<p>${esc(c.descr)}</p>${proof(c)}${c.ai?`<p><small>Evidence note: ${esc(c.ai)}</small></p>`:''}<div class="row">${buttons(c)}</div><details><summary>Status history</summary>${D.history.filter(h=>h.cid===c.id).map(h=>`<small>${when(h.at)}: ${h.status}, ${esc(h.who)} ${esc(h.note)}</small><br>`).join('')}</details></article>`).join('')||'<p>No complaints match.</p>'}
+function stats(){const a=list(),n=f=>a.filter(f).length,done=a.filter(c=>['VERIFIED','CLOSED'].includes(c.status)),hrs=done.reduce((s,c)=>s+(c.resolved-c.created)/36e5,0)/(done.length||1);
+const k=[['Total',a.length],['Verified',done.length],['Pending verification',n(c=>c.status==='PENDING_VERIFICATION')],['Reopened',n(c=>c.status==='REOPENED')],['SLA breached',n(c=>c.escalated)],['Resolution rate',Math.round(done.length/(a.length||1)*100)+'%'],['Avg hours to resolve',done.length?hrs.toFixed(1):'–']];
+const group=(t,key)=>`<section><h3>${t}</h3>${Object.entries(a.reduce((o,c)=>(o[c[key]]=(o[c[key]]||0)+1,o),{})).map(([x,v])=>`<small>${esc(x)}: ${v}</small><div class="bar" style="width:${v/a.length*100}%"></div>`).join('')}</section>`;
+return`<div class="kpi" id="top">${k.map(([t,v])=>`<section><small>${t}</small><strong>${v}</strong></section>`).join('')}</div>${D.user.role==='citizen'?'':`<div class="kpi">${group('By category','cat')}${group('By department','dept')}${group('By ward','ward')}${group('By priority','priority')}</div>`}${insights(a)}`}
+function refresh(){$('#stats').innerHTML=stats();$('#cards').innerHTML=cards();if(!window.L){$('#map').textContent='Map needs an internet connection.';return}
+map?.remove();map=L.map('map').setView([13.0827,80.2707],13);L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© OpenStreetMap contributors'}).addTo(map);
+list().forEach(c=>L.circleMarker([c.lat,c.lng],{color:c.escalated?'#d6334c':['VERIFIED','CLOSED'].includes(c.status)?'#16855b':'#d98a00'}).addTo(map).bindPopup(esc(code(c.id)+' '+c.title)))}
+function csv(){const keys=['id','title','cat','dept','ward','priority','status','created','due','escalated','rating'];const cell=v=>'"'+String(v??'').replace(/^[=+\-@]/,"'$&").replaceAll('"','""')+'"';
+const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([[keys,...list().map(c=>keys.map(k=>k==='created'||k==='due'?new Date(c[k]).toISOString():c[k]))].map(r=>r.map(cell).join(',')).join('\n')],{type:'text/csv'}));a.download='proofix-report.csv';a.click()}
+function render(){const u=D.user,cit=u.role==='citizen',opts=k=>[...new Set(D.complaints.map(c=>c[k]))].map(v=>`<option value="${esc(v)}" ${F[k]===v?'selected':''}>${esc(v)}</option>`).join('');
+$('#who').innerHTML=`${esc(u.name)} (${u.role}) <button id="out">Sign out</button>`;$('#out').onclick=async()=>{await api('/api/logout');F={status:'',cat:'',ward:'',text:''};login()};
+$('#app').innerHTML=`<h2>${cit?'Citizen portal':'Command centre'}</h2><div class="row" style="margin-bottom:12px"><input id="q" placeholder="Search ID, title, department" value="${esc(F.text)}">${['status','cat','ward'].map(k=>`<select data-k="${k}"><option value="">All ${{status:'statuses',cat:'categories',ward:'wards'}[k]}</option>${opts(k)}</select>`).join('')}<button id="re">Refresh</button><button id="ex">Export CSV</button></div><div id="stats"></div>
+${cit?`<section><h3 id="new">Report a civic issue</h3><form id="nf" class="row"><input name="title" placeholder="Title" required maxlength="100"><select name="cat"><option value="">Auto-detect category</option>${['Road damage','Drainage','Streetlight','Garbage','Water leakage','Other'].map(x=>`<option>${x}</option>`).join('')}</select><input name="ward" placeholder="Ward" required><input name="lat" placeholder="Latitude" required><input name="lng" placeholder="Longitude" required><button type="button" id="gps">Use my location</button><textarea name="descr" placeholder="What is wrong?" required style="width:100%"></textarea><input type="file" name="img" accept="image/png,image/jpeg" required><button>Submit complaint</button></form></section>`:''}
+<section id="where"><h3>Map</h3><div id="map"></div></section><section id="list"><h3>Complaints</h3><div id="cards"></div></section><section id="alerts"><h3>Notifications</h3>${D.notes.map(n=>`<small>${when(n.at)}: ${esc(n.text)}</small><br>`).join('')||'None yet.'}</section>`;
+$('#q').oninput=e=>{F.text=e.target.value;refresh()};document.querySelectorAll('[data-k]').forEach(s=>s.onchange=()=>{F[s.dataset.k]=s.value;refresh()});$('#re').onclick=()=>load().catch(x=>toast(x.message));$('#ex').onclick=csv;
+if(cit){$('#gps').onclick=()=>navigator.geolocation.getCurrentPosition(p=>{$('[name=lat]').value=p.coords.latitude;$('[name=lng]').value=p.coords.longitude},()=>toast('Location unavailable, type it in'));
+$('#nf').onsubmit=async e=>{e.preventDefault();const btn=e.submitter;btn.disabled=true;try{const d=new FormData(e.target),photo=await file(d.get('img'));d.delete('img');await api('/api/complaints',{...Object.fromEntries(d),photo});await load();toast('Complaint submitted')}catch(x){toast(x.message);btn.disabled=false}}}
+$('#side').innerHTML=[['top','Overview'],...(cit?[['new','Report issue']]:[['score','Scores']]),['trend','Trends'],['where','Map'],['list','Complaints'],['alerts','Notifications']].map(([i,t])=>`<a href="#${i}">${t}</a>`).join('');
+refresh()}
+load().catch(()=>{});
+</script></body></html>
